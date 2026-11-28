@@ -20,6 +20,7 @@ from _common import (
     add_common_args,
     ard_weights,
     dominant_dims,
+    linear_r2,
     ensure_outdir,
     optimize_staged,
     rbf_bias,
@@ -65,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     outdir = ensure_outdir(args.outdir)
 
+    np.random.seed(args.seed)
     data = load_toy_hierarchy()
     YA, YB = data["YA"], data["YB"]
     X2, XA, XB = data["X2"], data["XA"], data["XB"]
@@ -98,6 +100,15 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Top ARD: {np.array2string(ard_weights(m.layers[-1].kern), precision=3)}")
 
     pca_xa, pca_xb, pca_x2 = stacked_pca(YA, YB, q_shared, q_top)
+    X_mid = np.hstack([XA, XB])
+    Xshare_fit = np.asarray(m.layers[0].X.mean)
+    Xtop_fit = np.asarray(m.layers[-1].X.mean)
+    print(
+        "RECOVERY (linear R^2 of true factors on recovered latents)  "
+        f"mid: deepgp {linear_r2(Xshare_fit, X_mid):.3f} "
+        f"stackedPCA {linear_r2(np.hstack([pca_xa, pca_xb]), X_mid):.3f} | "
+        f"top: deepgp {linear_r2(Xtop_fit, X2):.3f} stackedPCA {linear_r2(pca_x2, X2):.3f}"
+    )
     try:
         iso_xa, iso_xb, iso_x2 = stacked_isomap(YA, YB, min(2, q_shared), min(2, q_top))
         have_iso = True

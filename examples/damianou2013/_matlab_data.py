@@ -121,11 +121,27 @@ def load_usps_vercat2(
         cache_dir = _DATA_DIR
     os.makedirs(cache_dir, exist_ok=True)
     path = os.path.join(cache_dir, "zip.train.gz")
-    if not (os.path.isfile(path) and os.path.getsize(path) > 0):
-        url = "https://web.stanford.edu/~hastie/ElemStatLearn/datasets/zip.train.gz"
-        req = urllib.request.Request(url, headers={"User-Agent": "PyDeepGP-damianou2013"})
-        with urllib.request.urlopen(req, timeout=120) as resp, open(path, "wb") as out:
-            out.write(resp.read())
+    def _is_gzip(p):
+        with open(p, "rb") as fh:
+            return fh.read(2) == b"\x1f\x8b"
+
+    if not (os.path.isfile(path) and _is_gzip(path)):
+        # The original host now sometimes serves a bot-check page, so fall back to the archive.
+        urls = [
+            "https://web.stanford.edu/~hastie/ElemStatLearn/datasets/zip.train.gz",
+            "https://web.archive.org/web/2020/https://web.stanford.edu/~hastie/ElemStatLearn/datasets/zip.train.gz",
+        ]
+        for url in urls:
+            req = urllib.request.Request(url, headers={"User-Agent": "PyDeepGP-damianou2013"})
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp, open(path, "wb") as out:
+                    out.write(resp.read())
+            except OSError:
+                continue
+            if _is_gzip(path):
+                break
+        else:
+            raise RuntimeError("could not download zip.train.gz; place it in %s" % cache_dir)
 
     rows = []
     with gzip.open(path, "rt") as f:

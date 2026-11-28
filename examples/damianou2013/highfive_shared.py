@@ -22,6 +22,8 @@ from _common import (
     dominant_dims,
     ensure_outdir,
     init_noise,
+    linear_r2,
+    linear_r2,
     rbf_bias,
     save_or_show,
     unfix_noise,
@@ -39,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     outdir = ensure_outdir(args.outdir)
 
+    np.random.seed(args.seed)
+    np.random.seed(args.seed)
     data = load_highfive()
     YA, YB = data["YA"].copy(), data["YB"].copy()
     YA = (YA - YA.mean(0)) / (YA.std() + 1e-12)
@@ -69,6 +73,48 @@ def main(argv: list[str] | None = None) -> int:
         w = ard_weights(view.kern)
         print(f"View {i} ARD (1/lengthscale): {np.array2string(w, precision=3)}")
     print(f"Top ARD: {np.array2string(ard_weights(m.layers[-1].kern), precision=3)}")
+
+    # Agreement with the reference latents stored in the Matlab file (linear R^2 of reference on ours).
+    if "Xparent" in data:
+        Xs = np.asarray(m.layers[0].X.mean)
+        Xt = np.asarray(m.layers[-1].X.mean)
+        Yc = np.hstack([YA, YB])
+        U, S, _ = np.linalg.svd(Yc - Yc.mean(0), full_matrices=False)
+        pca2 = U[:, :2] * S[:2]
+        dt = dominant_dims(ard_weights(m.layers[-1].kern), k=2)
+        d0 = dominant_dims(ard_weights(m.layers[0].views[0].kern), k=2)
+        d1 = dominant_dims(ard_weights(m.layers[0].views[1].kern), k=2)
+        print(
+            "REFERENCE AGREEMENT (linear R^2 of Matlab latents on ours)  "
+            f"parent: top-2 ARD dims {linear_r2(Xt[:, dt], data['Xparent']):.3f}, "
+            f"all top dims {linear_r2(Xt, data['Xparent']):.3f}, PCA(2) {linear_r2(pca2, data['Xparent']):.3f} | "
+            f"child1: {linear_r2(Xs[:, d0], data['Xchild1']):.3f} child2: {linear_r2(Xs[:, d1], data['Xchild2']):.3f}"
+        )
+        a0, a1 = ard_weights(m.layers[0].views[0].kern), ard_weights(m.layers[0].views[1].kern)
+        on = lambda w: set(np.where(w > 0.25 * w.max())[0].tolist())
+        print(f"ACTIVE shared dims (>25% of max ARD): view0 {sorted(on(a0))} view1 {sorted(on(a1))} "
+              f"overlap {sorted(on(a0) & on(a1))}")
+
+    # Agreement with the reference latents stored in the Matlab file (linear R^2 of reference on ours).
+    if "Xparent" in data:
+        Xs = np.asarray(m.layers[0].X.mean)
+        Xt = np.asarray(m.layers[-1].X.mean)
+        Yc = np.hstack([YA, YB])
+        U, S, _ = np.linalg.svd(Yc - Yc.mean(0), full_matrices=False)
+        pca2 = U[:, :2] * S[:2]
+        dt = dominant_dims(ard_weights(m.layers[-1].kern), k=2)
+        d0 = dominant_dims(ard_weights(m.layers[0].views[0].kern), k=2)
+        d1 = dominant_dims(ard_weights(m.layers[0].views[1].kern), k=2)
+        print(
+            "REFERENCE AGREEMENT (linear R^2 of Matlab latents on ours)  "
+            f"parent: top-2 ARD dims {linear_r2(Xt[:, dt], data['Xparent']):.3f}, "
+            f"all top dims {linear_r2(Xt, data['Xparent']):.3f}, PCA(2) {linear_r2(pca2, data['Xparent']):.3f} | "
+            f"child1: {linear_r2(Xs[:, d0], data['Xchild1']):.3f} child2: {linear_r2(Xs[:, d1], data['Xchild2']):.3f}"
+        )
+        a0, a1 = ard_weights(m.layers[0].views[0].kern), ard_weights(m.layers[0].views[1].kern)
+        on = lambda w: set(np.where(w > 0.25 * w.max())[0].tolist())
+        print(f"ACTIVE shared dims (>25% of max ARD): view0 {sorted(on(a0))} view1 {sorted(on(a1))} "
+              f"overlap {sorted(on(a0) & on(a1))}")
 
     if not args.no_plot or outdir:
         import matplotlib.pyplot as plt

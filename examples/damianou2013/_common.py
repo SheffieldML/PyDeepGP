@@ -156,6 +156,22 @@ def nearest_neighbour_error(X: np.ndarray, labels: np.ndarray) -> Tuple[int, flo
     return mistakes, mistakes / float(n)
 
 
+def linear_r2(est: np.ndarray, true: np.ndarray) -> float:
+    """Mean over columns of ``true`` of the R^2 of a linear (plus offset) regression on ``est``.
+
+    Latent spaces are only identified up to a transformation, so this asks whether the true
+    factors lie in the span of the recovered ones. It is a lenient score: with many recovered
+    dimensions and few points it can be high by chance, so compare against stacked PCA.
+    """
+    est = np.asarray(est, float)
+    true = np.asarray(true, float)
+    A = np.hstack([est, np.ones((est.shape[0], 1))])
+    coef = np.linalg.lstsq(A, true, rcond=None)[0]
+    res = true - A @ coef
+    tot = ((true - true.mean(0)) ** 2).sum(0)
+    return float(np.mean(1.0 - (res ** 2).sum(0) / tot))
+
+
 def dominant_dims(weights: np.ndarray, k: int = 2) -> List[int]:
     order = np.argsort(-weights)
     return [int(i) for i in order[:k]]
