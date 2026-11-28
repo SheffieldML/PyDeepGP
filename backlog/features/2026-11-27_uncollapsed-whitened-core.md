@@ -247,3 +247,21 @@ factors. One seed only, so no claim about the factorisation yet.
 
 Not done: non-Gaussian MRD, learned per-view q(X) without an encoder, encoder-predicted variances,
 per-layer back constraints in a deeper stack.
+
+Multi-seed MRD check (`examples/mrd_doubly_stochastic_seeds.py`, 10 seeds, 1500 Adam steps, N=120,
+views of width 6 and 5, three latent dimensions, shared factor sin, private A cos(20t), private B
+square wave). Leakage is the ARD relevance a view puts on the dimension matching the other view's
+private factor (0 clean, 1/3 uniform).
+
+| q(X) | recovery shared / priv A / priv B (mean, min) | distinct dims | leakage A / B (mean, max) |
+|---|---|---|---|
+| free | 0.95, 0.90, 0.98 (min 0.76, 0.64, 0.90) | 10/10 | 0.17 / 0.06 (max 0.21 / 0.12) |
+| back-constrained | 0.95, 0.88, 0.99 (min 0.85, 0.71, 0.95) | 10/10 | 0.20 / 0.06 (max 0.25 / 0.09) |
+
+Findings. Both variants separate the three factors onto distinct latent dimensions in every seed,
+so the single-seed worry about mixing was unfounded for recovery. Back constraints do not change the
+result materially; they raise the worst-case recovery of the shared factor (0.76 to 0.85) and lower
+that of private A slightly. The ARD separation is incomplete and asymmetric: view B ignores
+private A (leakage 0.06), but view A puts 0.17 to 0.20 on private B's dimension in every seed.
+We have not tested why; candidates are the wider view A, or private B (a square wave) being
+easier to use as a spare feature. One data-generating design, so no claim beyond it.
