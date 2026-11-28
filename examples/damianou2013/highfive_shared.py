@@ -23,7 +23,6 @@ from _common import (
     ensure_outdir,
     init_noise,
     linear_r2,
-    linear_r2,
     rbf_bias,
     save_or_show,
     unfix_noise,
@@ -34,6 +33,14 @@ from _matlab_data import load_highfive
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     add_common_args(p)
+    # Matlab demHighFive hsvargplvm experiment 9: Q=[12 6], 100 inducing (=> N=78), initSNR=[100 1000].
+    p.add_argument("--q1", type=int, default=None, help="Shared-layer latent dim (Matlab: 12).")
+    p.add_argument("--q2", type=int, default=None, help="Top-layer latent dim (Matlab: 6).")
+    p.add_argument("--num-inducing", type=int, default=None, help="Matlab: 100 (capped at N=78).")
+    p.add_argument("--snr", type=float, nargs=2, default=(100.0, 100.0), help="Initial SNR (data layer, top layer); Matlab: 100 1000.")
+    p.add_argument("--iters-fixed", type=int, default=None)
+    p.add_argument("--iters-free", type=int, default=None)
+    p.add_argument("--matlab", action="store_true", help="Use the Matlab experiment-9 settings.")
     return p
 
 
@@ -41,7 +48,6 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     outdir = ensure_outdir(args.outdir)
 
-    np.random.seed(args.seed)
     np.random.seed(args.seed)
     data = load_highfive()
     YA, YB = data["YA"].copy(), data["YB"].copy()
@@ -54,6 +60,16 @@ def main(argv: list[str] | None = None) -> int:
     num_inducing = 15 if args.quick else 30
     iters_fixed = 40 if args.quick else 200
     iters_free = 80 if args.quick else 1500
+    snr = tuple(args.snr)
+    if args.matlab:
+        q1, q2, num_inducing, snr = 12, 6, YA.shape[0], (100.0, 1000.0)
+        iters_fixed, iters_free = 1000, 2000
+    q1 = args.q1 or q1
+    q2 = args.q2 or q2
+    num_inducing = args.num_inducing or num_inducing
+    iters_fixed = args.iters_fixed if args.iters_fixed is not None else iters_fixed
+    iters_free = args.iters_free if args.iters_free is not None else iters_free
+    print(f"Q=({q1},{q2}) M={num_inducing} SNR={snr} iters fixed/free={iters_fixed}/{iters_free}")
 
     m = deepgp.DeepGP(
         [[YA.shape[1], YB.shape[1]], q1, q2],
@@ -64,6 +80,12 @@ def main(argv: list[str] | None = None) -> int:
         inits="PCA",
     )
     init_noise(m, fix=True)
+    top = m.layers[-1]
+    top.Gaussian_noise.variance = float(np.asarray(top.Y.mean).var()) / snr[1] if hasattr(top.Y, "mean") else float(np.var(top.Y)) / snr[1]
+    top.Gaussian_noise.variance.fix()
+    for view in m.layers[0].views:
+        view.Gaussian_noise.variance = float(np.var(view.Y)) / snr[0]
+        view.Gaussian_noise.variance.fix()
     m.optimize(max_iters=iters_fixed, messages=args.messages)
     unfix_noise(m)
     m.optimize(max_iters=iters_free, messages=args.messages)
@@ -73,27 +95,6 @@ def main(argv: list[str] | None = None) -> int:
         w = ard_weights(view.kern)
         print(f"View {i} ARD (1/lengthscale): {np.array2string(w, precision=3)}")
     print(f"Top ARD: {np.array2string(ard_weights(m.layers[-1].kern), precision=3)}")
-
-    # Agreement with the reference latents stored in the Matlab file (linear R^2 of reference on ours).
-    if "Xparent" in data:
-        Xs = np.asarray(m.layers[0].X.mean)
-        Xt = np.asarray(m.layers[-1].X.mean)
-        Yc = np.hstack([YA, YB])
-        U, S, _ = np.linalg.svd(Yc - Yc.mean(0), full_matrices=False)
-        pca2 = U[:, :2] * S[:2]
-        dt = dominant_dims(ard_weights(m.layers[-1].kern), k=2)
-        d0 = dominant_dims(ard_weights(m.layers[0].views[0].kern), k=2)
-        d1 = dominant_dims(ard_weights(m.layers[0].views[1].kern), k=2)
-        print(
-            "REFERENCE AGREEMENT (linear R^2 of Matlab latents on ours)  "
-            f"parent: top-2 ARD dims {linear_r2(Xt[:, dt], data['Xparent']):.3f}, "
-            f"all top dims {linear_r2(Xt, data['Xparent']):.3f}, PCA(2) {linear_r2(pca2, data['Xparent']):.3f} | "
-            f"child1: {linear_r2(Xs[:, d0], data['Xchild1']):.3f} child2: {linear_r2(Xs[:, d1], data['Xchild2']):.3f}"
-        )
-        a0, a1 = ard_weights(m.layers[0].views[0].kern), ard_weights(m.layers[0].views[1].kern)
-        on = lambda w: set(np.where(w > 0.25 * w.max())[0].tolist())
-        print(f"ACTIVE shared dims (>25% of max ARD): view0 {sorted(on(a0))} view1 {sorted(on(a1))} "
-              f"overlap {sorted(on(a0) & on(a1))}")
 
     # Agreement with the reference latents stored in the Matlab file (linear R^2 of reference on ours).
     if "Xparent" in data:
