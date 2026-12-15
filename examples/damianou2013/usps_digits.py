@@ -23,6 +23,7 @@ from _common import (
     dominant_dims,
     ensure_outdir,
     nearest_neighbour_error,
+    optimize_matlab_schedule,
     optimize_staged,
     print_ard,
     rbf_bias,
@@ -49,6 +50,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--per-class", type=int, default=50)
     p.add_argument("--num-inducing", type=int, default=80)
+    p.add_argument("--matlab-schedule", action="store_true",
+                   help="Matlab-style staged optimisation run to convergence (SNR 100/1000, vardist warm-up).")
+    p.add_argument("--round-iters", type=int, default=1000)
+    p.add_argument("--max-rounds", type=int, default=20)
     return p
 
 
@@ -66,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     iters_fixed = 40 if args.quick else 500
     iters_free = 100 if args.quick else 3000
 
+    np.random.seed(args.seed)
     Y, labels = load_usps_vercat2(per_class=per_class)
     Y = Y - Y.mean(0)
     Y = Y / (Y.std() + 1e-12)
@@ -87,7 +93,13 @@ def main(argv: list[str] | None = None) -> int:
             back_constraint=False,
             inits="PCA",
         )
-        optimize_staged(m, iters_fixed, iters_free, messages=args.messages)
+        if args.matlab_schedule:
+            optimize_matlab_schedule(
+                m, vardist_iters=40 if args.quick else 800, iters_fixed=iters_fixed,
+                round_iters=args.round_iters, max_rounds=args.max_rounds, messages=args.messages,
+            )
+        else:
+            optimize_staged(m, iters_fixed, iters_free, messages=args.messages)
         bound = float(m.log_likelihood())
         Xtop = np.asarray(m.layers[-1].X.mean)
         mistakes, rate = nearest_neighbour_error(Xtop, labels)

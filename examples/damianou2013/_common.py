@@ -113,6 +113,53 @@ def optimize_staged(
         model.optimize(max_iters=iters_free, messages=messages)
 
 
+def optimize_matlab_schedule(
+    model: deepgp.DeepGP,
+    snr: Tuple[float, float] = (100.0, 1000.0),
+    vardist_iters: int = 800,
+    iters_fixed: int = 500,
+    round_iters: int = 1000,
+    max_rounds: int = 20,
+    rel_tol: float = 1e-6,
+    messages: bool = False,
+    log=print,
+) -> float:
+    """Matlab-style staged optimisation, run until the bound stops moving.
+
+    1. Initial SNR per layer (data layer, then hidden layers), noise fixed.
+    2. ``vardist_iters`` on the variational distributions only (``initVardistIters``).
+    3. ``iters_fixed`` on everything with noise fixed.
+    4. Noise freed; repeat ``round_iters`` until the relative change in the bound is below ``rel_tol``.
+    Returns the final bound.
+    """
+    for i, layer in enumerate(model.layers):
+        var = _output_variance(layer.Y)
+        layer.Gaussian_noise.variance = var / (snr[0] if i == 0 else snr[1])
+        layer.Gaussian_noise.variance.fix()
+    if vardist_iters > 0:
+        for layer in model.layers:
+            layer.kern.fix()
+            layer.inducing_inputs.fix()
+        model.optimize(max_iters=vardist_iters, messages=messages)
+        for layer in model.layers:
+            layer.kern.unfix()
+            layer.inducing_inputs.unfix()
+        log(f"  after vardist stage: bound={float(model.log_likelihood()):.2f}")
+    if iters_fixed > 0:
+        model.optimize(max_iters=iters_fixed, messages=messages)
+        log(f"  after fixed-noise stage: bound={float(model.log_likelihood()):.2f}")
+    unfix_noise(model)
+    prev = float(model.log_likelihood())
+    for r in range(max_rounds):
+        model.optimize(max_iters=round_iters, messages=messages)
+        cur = float(model.log_likelihood())
+        log(f"  round {r + 1}: bound={cur:.2f} (change {cur - prev:+.3f})")
+        if abs(cur - prev) < rel_tol * max(1.0, abs(cur)):
+            break
+        prev = cur
+    return cur
+
+
 def lengthscales(kern: GPy.kern.Kern) -> np.ndarray:
     """Return ARD lengthscales from an RBF(+Bias) kernel."""
     if hasattr(kern, "rbf"):
