@@ -5,12 +5,12 @@ AISTATS 2013 Matlab package:
 
 **https://github.com/SheffieldML/deepGP** (`deepGP/matlab/`)
 
-| Paper | Matlab demo | Python entry |
-| --- | --- | --- |
-| §4.1 fig. 2 hierarchy | `demToyUnsupervised.m` + `hgplvmSampleDataTr1.mat` | `toy_hierarchy.py` |
-| §4.1 fig. 3 regression | `demToyRegressionSimple.m` + `demToyDynamicsCreateData.m` (`hierGpsNEW`) | `toy_warped_regression.py` |
-| §4.2 figs. 4–5 high-five | `demHighFiveDemonstration.m` + `demHighFiveHgplvm1.mat` | `highfive_shared.py` |
-| §4.3 figs. 6–8 USPS | `demUsps.m` / `demDigitsDemonstration.m` (`vercat2`, H=5, Q={15,12,10,8,6}) | `usps_digits.py` |
+| Paper | Matlab demo | Notebook (primary) | CLI mirror |
+| --- | --- | --- | --- |
+| §4.1 fig. 2 hierarchy | `demToyUnsupervised.m` + `hgplvmSampleDataTr1.mat` | `notebooks/01_toy_hierarchy.ipynb` | `toy_hierarchy.py` |
+| §4.1 fig. 3 regression | `demToyRegressionSimple.m` + `demToyDynamicsCreateData.m` | `notebooks/02_toy_warped_regression.ipynb` | `toy_warped_regression.py` |
+| §4.2 figs. 4–5 high-five | `demHighFiveDemonstration.m` + `demHighFiveHgplvm1.mat` | `notebooks/04_highfive_mrd.ipynb` | `highfive_shared.py` |
+| §4.3 figs. 6–8 USPS | `demUsps.m` / `demDigitsDemonstration.m` exp. 19 | `notebooks/03_usps_digits.ipynb` | `usps_digits.py` |
 
 Walkthrough narrative: `tutorial.m`.
 
