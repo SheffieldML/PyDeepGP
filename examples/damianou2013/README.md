@@ -27,20 +27,22 @@ Notebooks are walkthroughs (data → fit → plots), not wrappers around the
 
 | Script | Data | Notes |
 | --- | --- | --- |
-| `toy_hierarchy.py` | `data/hgplvmSampleDataTr1.mat` | Two-view DeepGP Q={6,4}; vs stacked PCA & Isomap |
+| `toy_hierarchy.py` | `data/hgplvmSampleDataTr1.mat` | Q={6,4}, SNR={100,50}; vs stacked PCA & Isomap |
 | `toy_warped_regression.py` | `hierGpsNEW` generator | Defaults = Matlab simple (N=150,D=15,Ntr=25); `--paper` → N=120,D=10 |
-| `highfive_shared.py` | `data/demHighFiveHgplvm1.mat` | YA/YB 78×62; plots vs stored hgplvm latents |
-| `usps_digits.py` | ESL `zip.train` | `vercat2` 50×{0,6,1}; Q={15,12,10,8,6}; K=80 |
+| `highfive_shared.py` | `data/demHighFiveHgplvm1.mat` | Exp. 9: Q=[12,6], SNR=[100,1000], M=N |
+| `usps_digits.py` | ESL `zip.train` | Exp. 19: H=5, Q={15,12,10,8,6}, K=80, per-layer SNR & 1-NN |
 
 ```bash
 cd examples/damianou2013
 python toy_hierarchy.py --quick --no-plot
 python toy_warped_regression.py --quick --no-plot
 python highfive_shared.py --quick --no-plot
-python usps_digits.py --quick --no-plot --depths 1
+python usps_digits.py --quick --no-plot          # H=5 demo (smoke)
+python usps_digits.py --no-plot                 # full exp. 19 schedule
+python usps_digits.py --no-plot --compare-depths 1 2 3 4 5   # optional bake-off
 ```
 
-Omit `--quick` for demo-scale optimisation (slow, especially USPS depth 5).
+Omit `--quick` for demo-scale optimisation (slow, especially USPS H=5).
 
 ## Setup
 

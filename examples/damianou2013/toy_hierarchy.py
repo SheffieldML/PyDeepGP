@@ -20,13 +20,14 @@ from _common import (
     add_common_args,
     ard_weights,
     dominant_dims,
-    linear_r2,
     ensure_outdir,
+    linear_r2,
+    optimize_matlab_schedule,
     optimize_staged,
     rbf_bias,
     save_or_show,
 )
-from _matlab_data import load_toy_hierarchy
+from _matlab_data import TOY_INIT_SNR, TOY_Q, load_toy_hierarchy
 
 
 def stacked_pca(Ya: np.ndarray, Yb: np.ndarray, q1: int, q2: int):
@@ -75,11 +76,10 @@ def main(argv: list[str] | None = None) -> int:
         f"XA={XA.shape} XB={XB.shape} X2={X2.shape}"
     )
 
-    # Matlab demToyUnsupervised: Q = {6,4}
-    q_shared, q_top = (4, 3) if args.quick else (6, 4)
+    # Matlab demToyUnsupervised: Q = {6,4}, initSNR = {100, 50}
+    q_shared, q_top = (4, 3) if args.quick else tuple(TOY_Q)
     num_inducing = 15 if args.quick else args.num_inducing
-    iters_fixed = 50 if args.quick else 200
-    iters_free = 150 if args.quick else 2000
+    snr = list(TOY_INIT_SNR)
 
     kernels = [
         [rbf_bias(q_shared), rbf_bias(q_shared)],
@@ -93,7 +93,17 @@ def main(argv: list[str] | None = None) -> int:
         back_constraint=False,
         inits="PCA",
     )
-    optimize_staged(m, iters_fixed, iters_free, messages=args.messages)
+    if args.quick:
+        optimize_staged(m, 50, 150, messages=args.messages)
+    else:
+        # initVardistIters=100, then a long joint stage (demo uses stacked GPLVM init + joint opt).
+        optimize_matlab_schedule(
+            m,
+            snr=snr,
+            vardist_iters=100,
+            it_no=[2000],
+            messages=args.messages,
+        )
     print(f"DeepGP variational bound: {float(m.log_likelihood()):.3f}")
     for i, view in enumerate(m.layers[0].views):
         print(f"View {i} ARD: {np.array2string(ard_weights(view.kern), precision=3)}")

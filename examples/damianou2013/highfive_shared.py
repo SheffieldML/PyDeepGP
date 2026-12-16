@@ -1,9 +1,15 @@
 #!/usr/bin/env python
 """§4.2 / figs. 4–5 — CMU high-five shared MRD (Matlab ``demHighFiveDemonstration.m``).
 
-Loads ``demHighFiveHgplvm1.mat`` (subjects A/B, 78×62 each) and fits a two-view
-DeepGP. Compares ARD / shared latents to the stored hgplvm reference spaces in
-the same mat file when present.
+Defaults match hsvargplvm experiment 9 (``demHighFiveHsvargplvm9.mat``):
+
+* ``Q = [12, 6]``, inducing capped at N (=78)
+* ``initSNR = [100, 1000]``
+* ``initVardistIters = 800``, ``itNo = [500, 500, 1000, 1000]``
+  (a shortened schedule relative to the 18k-iteration logged Matlab run)
+
+Loads ``demHighFiveHgplvm1.mat`` (subjects A/B) and compares ARD / shared
+latents to the stored hgplvm reference spaces when present.
 """
 
 from __future__ import annotations
@@ -21,26 +27,41 @@ from _common import (
     ard_weights,
     dominant_dims,
     ensure_outdir,
-    init_noise,
     linear_r2,
+    optimize_matlab_schedule,
+    optimize_staged,
     rbf_bias,
     save_or_show,
-    unfix_noise,
 )
-from _matlab_data import load_highfive
+from _matlab_data import (
+    HIGHFIVE_INIT_SNR,
+    HIGHFIVE_INIT_VARDIST_ITERS,
+    HIGHFIVE_IT_NO,
+    HIGHFIVE_Q,
+    load_highfive,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     add_common_args(p)
-    # Matlab demHighFive hsvargplvm experiment 9: Q=[12 6], 100 inducing (=> N=78), initSNR=[100 1000].
     p.add_argument("--q1", type=int, default=None, help="Shared-layer latent dim (Matlab: 12).")
     p.add_argument("--q2", type=int, default=None, help="Top-layer latent dim (Matlab: 6).")
-    p.add_argument("--num-inducing", type=int, default=None, help="Matlab: 100 (capped at N=78).")
-    p.add_argument("--snr", type=float, nargs=2, default=(100.0, 100.0), help="Initial SNR (data layer, top layer); Matlab: 100 1000.")
-    p.add_argument("--iters-fixed", type=int, default=None)
-    p.add_argument("--iters-free", type=int, default=None)
-    p.add_argument("--matlab", action="store_true", help="Use the Matlab experiment-9 settings.")
+    p.add_argument("--num-inducing", type=int, default=None, help="Matlab: 100 (capped at N).")
+    p.add_argument(
+        "--snr",
+        type=float,
+        nargs=2,
+        default=None,
+        help="Initial SNR (data layer, top). Default: Matlab 100 1000.",
+    )
+    p.add_argument("--iters-fixed", type=int, default=None, help="Only used with --no-matlab-schedule.")
+    p.add_argument("--iters-free", type=int, default=None, help="Only used with --no-matlab-schedule.")
+    p.add_argument(
+        "--no-matlab-schedule",
+        action="store_true",
+        help="Use a short fix-then-free schedule instead of the Matlab staging.",
+    )
     return p
 
 
@@ -51,25 +72,29 @@ def main(argv: list[str] | None = None) -> int:
     np.random.seed(args.seed)
     data = load_highfive()
     YA, YB = data["YA"].copy(), data["YB"].copy()
+    # Matlab demos typically leave high-five channels un-normalised (normaliseData=0);
+    # we still centre/scale jointly-ish per view for numerical stability under GPy.
     YA = (YA - YA.mean(0)) / (YA.std() + 1e-12)
     YB = (YB - YB.mean(0)) / (YB.std() + 1e-12)
     print(f"Loaded demHighFiveHgplvm1: YA={YA.shape} YB={YB.shape}")
 
-    # Two-level hierarchy as in the paper / demHighFiveDemonstration
-    q1, q2 = (4, 3) if args.quick else (6, 4)
-    num_inducing = 15 if args.quick else 30
-    iters_fixed = 40 if args.quick else 200
-    iters_free = 80 if args.quick else 1500
-    snr = tuple(args.snr)
-    if args.matlab:
-        q1, q2, num_inducing, snr = 12, 6, YA.shape[0], (100.0, 1000.0)
-        iters_fixed, iters_free = 1000, 2000
+    if args.quick:
+        q1, q2 = 4, 3
+        num_inducing = 15
+        snr = [100.0, 1000.0]
+        vardist_iters, it_no = 40, [80, 80]
+    else:
+        q1, q2 = HIGHFIVE_Q
+        num_inducing = YA.shape[0]
+        snr = list(HIGHFIVE_INIT_SNR)
+        vardist_iters, it_no = HIGHFIVE_INIT_VARDIST_ITERS, list(HIGHFIVE_IT_NO)
+
     q1 = args.q1 or q1
     q2 = args.q2 or q2
     num_inducing = args.num_inducing or num_inducing
-    iters_fixed = args.iters_fixed if args.iters_fixed is not None else iters_fixed
-    iters_free = args.iters_free if args.iters_free is not None else iters_free
-    print(f"Q=({q1},{q2}) M={num_inducing} SNR={snr} iters fixed/free={iters_fixed}/{iters_free}")
+    if args.snr is not None:
+        snr = list(args.snr)
+    print(f"Q=({q1},{q2}) M={num_inducing} SNR={snr}")
 
     m = deepgp.DeepGP(
         [[YA.shape[1], YB.shape[1]], q1, q2],
@@ -79,24 +104,25 @@ def main(argv: list[str] | None = None) -> int:
         back_constraint=False,
         inits="PCA",
     )
-    init_noise(m, fix=True)
-    top = m.layers[-1]
-    top.Gaussian_noise.variance = float(np.asarray(top.Y.mean).var()) / snr[1] if hasattr(top.Y, "mean") else float(np.var(top.Y)) / snr[1]
-    top.Gaussian_noise.variance.fix()
-    for view in m.layers[0].views:
-        view.Gaussian_noise.variance = float(np.var(view.Y)) / snr[0]
-        view.Gaussian_noise.variance.fix()
-    m.optimize(max_iters=iters_fixed, messages=args.messages)
-    unfix_noise(m)
-    m.optimize(max_iters=iters_free, messages=args.messages)
-    print(f"MRD DeepGP variational bound: {float(m.log_likelihood()):.3f}")
+    if args.no_matlab_schedule:
+        iters_fixed = args.iters_fixed if args.iters_fixed is not None else (40 if args.quick else 200)
+        iters_free = args.iters_free if args.iters_free is not None else (80 if args.quick else 1500)
+        optimize_staged(m, iters_fixed, iters_free, messages=args.messages)
+    else:
+        optimize_matlab_schedule(
+            m,
+            snr=snr,
+            vardist_iters=vardist_iters,
+            it_no=it_no,
+            messages=args.messages,
+        )
+    print(f"MRD DeepGP ELBO: {float(m.log_likelihood()):.3f}")
 
     for i, view in enumerate(m.layers[0].views):
         w = ard_weights(view.kern)
         print(f"View {i} ARD (1/lengthscale): {np.array2string(w, precision=3)}")
     print(f"Top ARD: {np.array2string(ard_weights(m.layers[-1].kern), precision=3)}")
 
-    # Agreement with the reference latents stored in the Matlab file (linear R^2 of reference on ours).
     if "Xparent" in data:
         Xs = np.asarray(m.layers[0].X.mean)
         Xt = np.asarray(m.layers[-1].X.mean)
@@ -114,8 +140,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         a0, a1 = ard_weights(m.layers[0].views[0].kern), ard_weights(m.layers[0].views[1].kern)
         on = lambda w: set(np.where(w > 0.25 * w.max())[0].tolist())
-        print(f"ACTIVE shared dims (>25% of max ARD): view0 {sorted(on(a0))} view1 {sorted(on(a1))} "
-              f"overlap {sorted(on(a0) & on(a1))}")
+        print(
+            f"ACTIVE shared dims (>25% of max ARD): view0 {sorted(on(a0))} view1 {sorted(on(a1))} "
+            f"overlap {sorted(on(a0) & on(a1))}"
+        )
 
     if not args.no_plot or outdir:
         import matplotlib.pyplot as plt

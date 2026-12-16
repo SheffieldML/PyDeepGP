@@ -113,51 +113,65 @@ def optimize_staged(
         model.optimize(max_iters=iters_free, messages=messages)
 
 
+def _set_layer_snr(layer, snr: float, fix: bool = True) -> None:
+    """Set Gaussian noise from target SNR (= var(Y) / noise), optionally fix it."""
+    targets = layer.views if hasattr(layer, "views") else [layer]
+    for part in targets:
+        part.Gaussian_noise.variance = _output_variance(part.Y) / float(snr)
+        if fix:
+            part.Gaussian_noise.variance.fix()
+
+
 def optimize_matlab_schedule(
     model: deepgp.DeepGP,
-    snr: Tuple[float, float] = (100.0, 1000.0),
-    vardist_iters: int = 800,
-    iters_fixed: int = 500,
-    round_iters: int = 1000,
-    max_rounds: int = 20,
-    rel_tol: float = 1e-6,
+    snr,
+    vardist_iters: int = 500,
+    it_no=None,
     messages: bool = False,
     log=print,
 ) -> float:
-    """Matlab-style staged optimisation, run until the bound stops moving.
+    """Match ``hsvargplvmOptimiseModel`` staging used in the AISTATS demos.
 
-    1. Initial SNR per layer (data layer, then hidden layers), noise fixed.
-    2. ``vardist_iters`` on the variational distributions only (``initVardistIters``).
-    3. ``iters_fixed`` on everything with noise fixed.
-    4. Noise freed; repeat ``round_iters`` until the relative change in the bound is below ``rel_tol``.
-    Returns the final bound.
+    1. Per-layer ``initSNR`` with noise fixed (``snr[i]`` for ``model.layers[i]``;
+       pad with the last value if the list is shorter than the stack).
+    2. ``initVardistIters``: kernels and inducing inputs fixed, variational
+       distributions free.
+    3. Each entry of ``itNo``: full-model optimisation; noise is unfixed before
+       the first ``itNo`` stage (Matlab learns noise after the SNR warm-up).
+
+    Returns the final ELBO (``model.log_likelihood()``).
     """
+    if it_no is None:
+        it_no = [3000, 3000]
+    snr = list(snr)
+    while len(snr) < len(model.layers):
+        snr.append(snr[-1])
     for i, layer in enumerate(model.layers):
-        var = _output_variance(layer.Y)
-        layer.Gaussian_noise.variance = var / (snr[0] if i == 0 else snr[1])
-        layer.Gaussian_noise.variance.fix()
+        _set_layer_snr(layer, snr[i], fix=True)
+        parts = layer.views if hasattr(layer, "views") else [layer]
+        noises = [float(np.asarray(p.Gaussian_noise.variance).ravel()[0]) for p in parts]
+        log(f"  layer {i} init SNR={snr[i]:g}  noise={noises}")
+    def _mapping_parts(layer):
+        return list(layer.views) if hasattr(layer, "views") else [layer]
+
     if vardist_iters > 0:
         for layer in model.layers:
-            layer.kern.fix()
-            layer.inducing_inputs.fix()
-        model.optimize(max_iters=vardist_iters, messages=messages)
+            for part in _mapping_parts(layer):
+                part.kern.fix()
+                part.inducing_inputs.fix()
+        model.optimize(max_iters=int(vardist_iters), messages=messages)
         for layer in model.layers:
-            layer.kern.unfix()
-            layer.inducing_inputs.unfix()
-        log(f"  after vardist stage: bound={float(model.log_likelihood()):.2f}")
-    if iters_fixed > 0:
-        model.optimize(max_iters=iters_fixed, messages=messages)
-        log(f"  after fixed-noise stage: bound={float(model.log_likelihood()):.2f}")
+            for part in _mapping_parts(layer):
+                part.kern.unfix()
+                part.inducing_inputs.unfix()
+        log(f"  after initVardist ({vardist_iters}): bound={float(model.log_likelihood()):.2f}")
     unfix_noise(model)
-    prev = float(model.log_likelihood())
-    for r in range(max_rounds):
-        model.optimize(max_iters=round_iters, messages=messages)
-        cur = float(model.log_likelihood())
-        log(f"  round {r + 1}: bound={cur:.2f} (change {cur - prev:+.3f})")
-        if abs(cur - prev) < rel_tol * max(1.0, abs(cur)):
-            break
-        prev = cur
-    return cur
+    for stage, iters in enumerate(it_no):
+        if int(iters) <= 0:
+            continue
+        model.optimize(max_iters=int(iters), messages=messages)
+        log(f"  after itNo[{stage}]={iters}: bound={float(model.log_likelihood()):.2f}")
+    return float(model.log_likelihood())
 
 
 def lengthscales(kern: GPy.kern.Kern) -> np.ndarray:
@@ -222,6 +236,22 @@ def linear_r2(est: np.ndarray, true: np.ndarray) -> float:
 def dominant_dims(weights: np.ndarray, k: int = 2) -> List[int]:
     order = np.argsort(-weights)
     return [int(i) for i in order[:k]]
+
+
+def retained_dims(weights: np.ndarray, frac: float = 0.01) -> List[int]:
+    """Dimensions kept by a soft ARD threshold (Matlab ``vargplvmRetainedScales`` style).
+
+    Keep indices whose weight is at least ``frac * max(weights)``; always keep the
+    single largest dimension so a dead top layer still yields a 1-D projection.
+    """
+    w = np.asarray(weights, float).ravel()
+    if w.size == 0:
+        return []
+    thresh = frac * float(w.max())
+    keep = [int(i) for i in np.where(w >= thresh)[0]]
+    if not keep:
+        keep = [int(np.argmax(w))]
+    return keep
 
 
 def mse(pred: np.ndarray, target: np.ndarray) -> float:

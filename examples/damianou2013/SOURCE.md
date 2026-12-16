@@ -14,7 +14,14 @@ AISTATS 2013 Matlab package:
 
 Walkthrough narrative: `tutorial.m`.
 
-These are still **not** bit-identical to Matlab (different optimiser stack,
-kernel implementations, and PyDeepGP API), but data construction, model
-depth/width, and evaluation metrics follow the demos above rather than
-ad-hoc settings.
+These are still **not** bit-identical to Matlab (GPy uses L-BFGS-B rather than
+``scg``/``scg2``, and kernel implementations differ), but the scripts follow the
+demo settings for data construction, ``Q`` / ``H`` / ``K``, per-layer
+``initSNR``, ``initVardistIters`` + ``itNo`` staging, ARD kernels, and
+evaluation (per-layer 1-NN for USPS; ARD + reference latents for high-five).
+
+| Script | Demo defaults locked in |
+| --- | --- |
+| `usps_digits.py` | H=5, Q={15,12,10,8,6}, K=80, SNR={70,100,300,2000,3000}, initVardist=500, itNo=[3000,3000]; per-layer 1-NN. Optional `--compare-depths`. |
+| `highfive_shared.py` | Q=[12,6], M=N, SNR=[100,1000], initVardist=800, itNo=[500,500,1000,1000] |
+| `toy_hierarchy.py` | Q={6,4}, SNR={100,50}, initVardist=100 |

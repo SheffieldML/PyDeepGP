@@ -168,6 +168,14 @@ def load_usps_vercat2(
 
 
 # Matlab demDigitsDemonstration experiment 19 widths
+# demDigitsDemonstration.m experiment 19 (also the training stanza that builds demUsps3ClassHsvargplvm19).
+USPS_Q = [15, 12, 10, 8, 6]
+USPS_INIT_SNR = [70.0, 100.0, 300.0, 2000.0, 3000.0]
+USPS_K = 80
+USPS_INIT_VARDIST_ITERS = 500
+USPS_IT_NO = [3000, 3000]
+
+# Truncated prefixes of USPS_Q for optional depth comparisons (not the paper demo).
 USPS_DEPTH_Q = {
     1: [15],
     2: [15, 12],
@@ -175,3 +183,13 @@ USPS_DEPTH_Q = {
     4: [15, 12, 10, 8],
     5: [15, 12, 10, 8, 6],
 }
+
+# demToyUnsupervised.m
+TOY_Q = [6, 4]
+TOY_INIT_SNR = [100.0, 50.0]
+
+# demHighFive hsvargplvm experiment 9 (demHighFiveHsvargplvm9.mat)
+HIGHFIVE_Q = [12, 6]
+HIGHFIVE_INIT_SNR = [100.0, 1000.0]
+HIGHFIVE_INIT_VARDIST_ITERS = 800
+HIGHFIVE_IT_NO = [500, 500, 1000, 1000]  # shortened relative to the 18k logged run
