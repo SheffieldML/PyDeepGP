@@ -21,11 +21,13 @@ from _common import (
     ard_weights,
     dominant_dims,
     ensure_outdir,
+    linear_r2,
+    optimize_matlab_schedule,
     optimize_staged,
     rbf_bias,
     save_or_show,
 )
-from _matlab_data import load_toy_hierarchy
+from _matlab_data import TOY_INIT_SNR, TOY_Q, load_toy_hierarchy
 
 
 def stacked_pca(Ya: np.ndarray, Yb: np.ndarray, q1: int, q2: int):
@@ -65,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     outdir = ensure_outdir(args.outdir)
 
+    np.random.seed(args.seed)
     data = load_toy_hierarchy()
     YA, YB = data["YA"], data["YB"]
     X2, XA, XB = data["X2"], data["XA"], data["XB"]
@@ -73,11 +76,10 @@ def main(argv: list[str] | None = None) -> int:
         f"XA={XA.shape} XB={XB.shape} X2={X2.shape}"
     )
 
-    # Matlab demToyUnsupervised: Q = {6,4}
-    q_shared, q_top = (4, 3) if args.quick else (6, 4)
+    # Matlab demToyUnsupervised: Q = {6,4}, initSNR = {100, 50}
+    q_shared, q_top = (4, 3) if args.quick else tuple(TOY_Q)
     num_inducing = 15 if args.quick else args.num_inducing
-    iters_fixed = 50 if args.quick else 200
-    iters_free = 150 if args.quick else 2000
+    snr = list(TOY_INIT_SNR)
 
     kernels = [
         [rbf_bias(q_shared), rbf_bias(q_shared)],
@@ -91,13 +93,32 @@ def main(argv: list[str] | None = None) -> int:
         back_constraint=False,
         inits="PCA",
     )
-    optimize_staged(m, iters_fixed, iters_free, messages=args.messages)
+    if args.quick:
+        optimize_staged(m, 50, 150, messages=args.messages)
+    else:
+        # initVardistIters=100, then a long joint stage (demo uses stacked GPLVM init + joint opt).
+        optimize_matlab_schedule(
+            m,
+            snr=snr,
+            vardist_iters=100,
+            it_no=[2000],
+            messages=args.messages,
+        )
     print(f"DeepGP variational bound: {float(m.log_likelihood()):.3f}")
     for i, view in enumerate(m.layers[0].views):
         print(f"View {i} ARD: {np.array2string(ard_weights(view.kern), precision=3)}")
     print(f"Top ARD: {np.array2string(ard_weights(m.layers[-1].kern), precision=3)}")
 
     pca_xa, pca_xb, pca_x2 = stacked_pca(YA, YB, q_shared, q_top)
+    X_mid = np.hstack([XA, XB])
+    Xshare_fit = np.asarray(m.layers[0].X.mean)
+    Xtop_fit = np.asarray(m.layers[-1].X.mean)
+    print(
+        "RECOVERY (linear R^2 of true factors on recovered latents)  "
+        f"mid: deepgp {linear_r2(Xshare_fit, X_mid):.3f} "
+        f"stackedPCA {linear_r2(np.hstack([pca_xa, pca_xb]), X_mid):.3f} | "
+        f"top: deepgp {linear_r2(Xtop_fit, X2):.3f} stackedPCA {linear_r2(pca_x2, X2):.3f}"
+    )
     try:
         iso_xa, iso_xb, iso_x2 = stacked_isomap(YA, YB, min(2, q_shared), min(2, q_top))
         have_iso = True

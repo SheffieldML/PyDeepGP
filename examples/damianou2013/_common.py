@@ -113,6 +113,67 @@ def optimize_staged(
         model.optimize(max_iters=iters_free, messages=messages)
 
 
+def _set_layer_snr(layer, snr: float, fix: bool = True) -> None:
+    """Set Gaussian noise from target SNR (= var(Y) / noise), optionally fix it."""
+    targets = layer.views if hasattr(layer, "views") else [layer]
+    for part in targets:
+        part.Gaussian_noise.variance = _output_variance(part.Y) / float(snr)
+        if fix:
+            part.Gaussian_noise.variance.fix()
+
+
+def optimize_matlab_schedule(
+    model: deepgp.DeepGP,
+    snr,
+    vardist_iters: int = 500,
+    it_no=None,
+    messages: bool = False,
+    log=print,
+) -> float:
+    """Match ``hsvargplvmOptimiseModel`` staging used in the AISTATS demos.
+
+    1. Per-layer ``initSNR`` with noise fixed (``snr[i]`` for ``model.layers[i]``;
+       pad with the last value if the list is shorter than the stack).
+    2. ``initVardistIters``: kernels and inducing inputs fixed, variational
+       distributions free.
+    3. Each entry of ``itNo``: full-model optimisation; noise is unfixed before
+       the first ``itNo`` stage (Matlab learns noise after the SNR warm-up).
+
+    Returns the final ELBO (``model.log_likelihood()``).
+    """
+    if it_no is None:
+        it_no = [3000, 3000]
+    snr = list(snr)
+    while len(snr) < len(model.layers):
+        snr.append(snr[-1])
+    for i, layer in enumerate(model.layers):
+        _set_layer_snr(layer, snr[i], fix=True)
+        parts = layer.views if hasattr(layer, "views") else [layer]
+        noises = [float(np.asarray(p.Gaussian_noise.variance).ravel()[0]) for p in parts]
+        log(f"  layer {i} init SNR={snr[i]:g}  noise={noises}")
+    def _mapping_parts(layer):
+        return list(layer.views) if hasattr(layer, "views") else [layer]
+
+    if vardist_iters > 0:
+        for layer in model.layers:
+            for part in _mapping_parts(layer):
+                part.kern.fix()
+                part.inducing_inputs.fix()
+        model.optimize(max_iters=int(vardist_iters), messages=messages)
+        for layer in model.layers:
+            for part in _mapping_parts(layer):
+                part.kern.unfix()
+                part.inducing_inputs.unfix()
+        log(f"  after initVardist ({vardist_iters}): bound={float(model.log_likelihood()):.2f}")
+    unfix_noise(model)
+    for stage, iters in enumerate(it_no):
+        if int(iters) <= 0:
+            continue
+        model.optimize(max_iters=int(iters), messages=messages)
+        log(f"  after itNo[{stage}]={iters}: bound={float(model.log_likelihood()):.2f}")
+    return float(model.log_likelihood())
+
+
 def lengthscales(kern: GPy.kern.Kern) -> np.ndarray:
     """Return ARD lengthscales from an RBF(+Bias) kernel."""
     if hasattr(kern, "rbf"):
@@ -156,9 +217,41 @@ def nearest_neighbour_error(X: np.ndarray, labels: np.ndarray) -> Tuple[int, flo
     return mistakes, mistakes / float(n)
 
 
+def linear_r2(est: np.ndarray, true: np.ndarray) -> float:
+    """Mean over columns of ``true`` of the R^2 of a linear (plus offset) regression on ``est``.
+
+    Latent spaces are only identified up to a transformation, so this asks whether the true
+    factors lie in the span of the recovered ones. It is a lenient score: with many recovered
+    dimensions and few points it can be high by chance, so compare against stacked PCA.
+    """
+    est = np.asarray(est, float)
+    true = np.asarray(true, float)
+    A = np.hstack([est, np.ones((est.shape[0], 1))])
+    coef = np.linalg.lstsq(A, true, rcond=None)[0]
+    res = true - A @ coef
+    tot = ((true - true.mean(0)) ** 2).sum(0)
+    return float(np.mean(1.0 - (res ** 2).sum(0) / tot))
+
+
 def dominant_dims(weights: np.ndarray, k: int = 2) -> List[int]:
     order = np.argsort(-weights)
     return [int(i) for i in order[:k]]
+
+
+def retained_dims(weights: np.ndarray, frac: float = 0.01) -> List[int]:
+    """Dimensions kept by a soft ARD threshold (Matlab ``vargplvmRetainedScales`` style).
+
+    Keep indices whose weight is at least ``frac * max(weights)``; always keep the
+    single largest dimension so a dead top layer still yields a 1-D projection.
+    """
+    w = np.asarray(weights, float).ravel()
+    if w.size == 0:
+        return []
+    thresh = frac * float(w.max())
+    keep = [int(i) for i in np.where(w >= thresh)[0]]
+    if not keep:
+        keep = [int(np.argmax(w))]
+    return keep
 
 
 def mse(pred: np.ndarray, target: np.ndarray) -> float:

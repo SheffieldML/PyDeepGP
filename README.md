@@ -98,7 +98,10 @@ Doubly stochastic inference (new)
 ``DeepGP(nDims, Y, X, inference_method='doubly_stochastic', ...)`` returns a
 ``DoublyStochasticDeepGP`` (Salimbeni and Deisenroth, 2017): a whitened ``q(u)``
 per layer, reparameterised samples through hidden layers, and a minibatch
-trainer. The likelihood is Gaussian, and the default collapsed ``DeepGP`` is
+trainer. The likelihood is Gaussian by default; ``likelihood=`` takes a
+``deepgp.functional.likelihoods`` object (``Probit``, ``Poisson``, ``StudentT``) with the
+top-layer expectation by 20-point Gauss-Hermite quadrature, matching GPc. Natural gradients
+need a log-concave likelihood, so ``StudentT`` is refused there. The default collapsed ``DeepGP`` is
 unchanged. Pass ``X=None`` for the unsupervised model, with a Gaussian ``q(X)``
 (``m.X_mean``, ``m.X_var``) initialised by PCA of ``Y``. Training can give the top
 layer natural-gradient steps (``fit_minibatch(..., natgrad_gamma=0.1)``)::
@@ -108,6 +111,15 @@ layer natural-gradient steps (``fit_minibatch(..., natgrad_gamma=0.1)``)::
     m.optimize(max_iters=200)                    # fixed samples: deterministic
     m.fit_minibatch(steps=500, batch_size=50)    # fresh batch and samples each step
     mean, var = m.predict(Xnew)
+
+Unsupervised models take ``back_constraint=True`` (an MLP encoder gives the means of
+``q(X)``, as in the collapsed model, initialised near the PCA solution; variances stay free per
+point). Multiple views (MRD) pass ``Y`` as a list and ``nDims[0]`` as the list of view widths,
+for example ``DeepGP([[6, 5], 2, 3], [A, B], inference_method='doubly_stochastic')``: the
+hidden layers are a shared trunk and each view has its own output layer, kernel and noise. With
+back constraints the per-view encoders combine by product of experts. ``predict``,
+``predict_y`` and ``log_predictive_density`` take ``view=``. MRD supports the Gaussian
+likelihood only; see ``examples/mrd_doubly_stochastic.py``.
 
 Psi chunking (optional)
 -----------------------

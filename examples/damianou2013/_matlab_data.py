@@ -121,11 +121,27 @@ def load_usps_vercat2(
         cache_dir = _DATA_DIR
     os.makedirs(cache_dir, exist_ok=True)
     path = os.path.join(cache_dir, "zip.train.gz")
-    if not (os.path.isfile(path) and os.path.getsize(path) > 0):
-        url = "https://web.stanford.edu/~hastie/ElemStatLearn/datasets/zip.train.gz"
-        req = urllib.request.Request(url, headers={"User-Agent": "PyDeepGP-damianou2013"})
-        with urllib.request.urlopen(req, timeout=120) as resp, open(path, "wb") as out:
-            out.write(resp.read())
+    def _is_gzip(p):
+        with open(p, "rb") as fh:
+            return fh.read(2) == b"\x1f\x8b"
+
+    if not (os.path.isfile(path) and _is_gzip(path)):
+        # The original host now sometimes serves a bot-check page, so fall back to the archive.
+        urls = [
+            "https://web.stanford.edu/~hastie/ElemStatLearn/datasets/zip.train.gz",
+            "https://web.archive.org/web/2020/https://web.stanford.edu/~hastie/ElemStatLearn/datasets/zip.train.gz",
+        ]
+        for url in urls:
+            req = urllib.request.Request(url, headers={"User-Agent": "PyDeepGP-damianou2013"})
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp, open(path, "wb") as out:
+                    out.write(resp.read())
+            except OSError:
+                continue
+            if _is_gzip(path):
+                break
+        else:
+            raise RuntimeError("could not download zip.train.gz; place it in %s" % cache_dir)
 
     rows = []
     with gzip.open(path, "rt") as f:
@@ -152,6 +168,14 @@ def load_usps_vercat2(
 
 
 # Matlab demDigitsDemonstration experiment 19 widths
+# demDigitsDemonstration.m experiment 19 (also the training stanza that builds demUsps3ClassHsvargplvm19).
+USPS_Q = [15, 12, 10, 8, 6]
+USPS_INIT_SNR = [70.0, 100.0, 300.0, 2000.0, 3000.0]
+USPS_K = 80
+USPS_INIT_VARDIST_ITERS = 500
+USPS_IT_NO = [3000, 3000]
+
+# Truncated prefixes of USPS_Q for optional depth comparisons (not the paper demo).
 USPS_DEPTH_Q = {
     1: [15],
     2: [15, 12],
@@ -159,3 +183,13 @@ USPS_DEPTH_Q = {
     4: [15, 12, 10, 8],
     5: [15, 12, 10, 8, 6],
 }
+
+# demToyUnsupervised.m
+TOY_Q = [6, 4]
+TOY_INIT_SNR = [100.0, 50.0]
+
+# demHighFive hsvargplvm experiment 9 (demHighFiveHsvargplvm9.mat)
+HIGHFIVE_Q = [12, 6]
+HIGHFIVE_INIT_SNR = [100.0, 1000.0]
+HIGHFIVE_INIT_VARDIST_ITERS = 800
+HIGHFIVE_IT_NO = [500, 500, 1000, 1000]  # shortened relative to the 18k logged run
