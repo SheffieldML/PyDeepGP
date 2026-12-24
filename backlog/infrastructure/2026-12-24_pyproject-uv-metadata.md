@@ -1,7 +1,7 @@
 ---
 id: "2026-12-24_pyproject-uv-metadata"
 title: "Move metadata to pyproject.toml, rename to pydeepgp, add uv.lock (CIP-0004 Steps 1-2)"
-status: "In Progress"
+status: "Completed"
 priority: "High"
 created: "2026-12-24"
 last_updated: "2026-12-24"
@@ -48,3 +48,7 @@ Keep setuptools as the build backend (CIP-0004, design decision 2). Check the sd
 Task created and started on branch `cip0004-uv-packaging`.
 
 Implementation complete on `cip0004-uv-packaging`: 151 tests pass at 87% coverage under `uv sync --locked` (GPy `09538df`). Wheel and sdist verified; clean pip and uv installs import `deepgp`. Found that the old `setup.py` omitted `deepgp.functional`; `packages.find` fixes it. Awaiting PR review before status moves to Completed.
+
+### 2026-12-24 (later)
+
+PR #50 reviewed and merged. Completed.
