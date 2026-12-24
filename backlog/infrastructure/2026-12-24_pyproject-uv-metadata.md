@@ -23,15 +23,15 @@ Steps 1 and 2 of CIP-0004. Write the `[project]`, `[dependency-groups]`, `[tool.
 
 ## Acceptance Criteria
 
-- [ ] `pyproject.toml` declares `name = "pydeepgp"`, `requires-python = ">=3.11.5,<4"`, and NumPy/SciPy floors matching GPy
-- [ ] Authors, classifiers and licence carried over from `setup.py`
-- [ ] GPy is taken from git `main` through `[tool.uv.sources]`; the published dependency is `gpy>=1.15`
-- [ ] Test dependencies are in `[dependency-groups] dev`, installed by default by uv
-- [ ] `setup.py`, `MANIFEST.in` and `tox.ini` removed
-- [ ] `uv.lock` committed; `uv sync --locked` succeeds
-- [ ] `uv build` produces `pydeepgp-1.0*` wheel and sdist containing every `deepgp.*` subpackage and the `deepgp/testing` data files
-- [ ] A wheel installed into a clean environment imports `deepgp`
-- [ ] Existing unit tests pass under `uv run`
+- [x] `pyproject.toml` declares `name = "pydeepgp"`, `requires-python = ">=3.11.5,<4"`, and NumPy/SciPy floors matching GPy
+- [x] Authors, classifiers and licence carried over from `setup.py`
+- [x] GPy is taken from git `main` through `[tool.uv.sources]`; the published dependency is `gpy>=1.15`
+- [x] Test dependencies are in `[dependency-groups] dev`, installed by default by uv
+- [x] `setup.py`, `MANIFEST.in` and `tox.ini` removed
+- [x] `uv.lock` committed; `uv sync --locked` succeeds
+- [x] `uv build` produces `pydeepgp-1.0*` wheel and sdist containing every `deepgp.*` subpackage and the `deepgp/testing` data files
+- [x] A wheel installed into a clean environment imports `deepgp`
+- [x] Existing unit tests pass under `uv run`
 
 ## Implementation Notes
 
@@ -46,3 +46,5 @@ Keep setuptools as the build backend (CIP-0004, design decision 2). Check the sd
 ### 2026-12-24
 
 Task created and started on branch `cip0004-uv-packaging`.
+
+Implementation complete on `cip0004-uv-packaging`: 151 tests pass at 87% coverage under `uv sync --locked` (GPy `09538df`). Wheel and sdist verified; clean pip and uv installs import `deepgp`. Found that the old `setup.py` omitted `deepgp.functional`; `packages.find` fixes it. Awaiting PR review before status moves to Completed.

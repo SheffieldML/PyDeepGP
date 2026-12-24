@@ -1,7 +1,7 @@
 ---
 id: "2026-12-24_pydeepgp-rename-downstream-docs"
 title: "Downstream references and docs for the pydeepgp rename (CIP-0004 Steps 4-5)"
-status: "Ready"
+status: "In Progress"
 priority: "Medium"
 created: "2026-12-24"
 last_updated: "2026-12-24"
@@ -25,8 +25,8 @@ Steps 4 and 5 of CIP-0004. `mlatcl/gpss/requirements-smoke.txt` installs PyDeepG
 
 - [ ] `mlatcl/gpss` change drops `#egg=DGP` from `requirements-smoke.txt` and lands before or with the PyDeepGP change
 - [ ] `mlatcl/gpss` smoke notebooks 11 and 12 pass against the branch
-- [ ] PyDeepGP `README.md` documents `uv sync` / `uv run`, one plain `pip install` line, and the one-off `pip uninstall DGP`
-- [ ] `.pre-commit-config.yaml` install note no longer assumes pip
+- [x] PyDeepGP `README.md` documents `uv sync` / `uv run`, one plain `pip install` line, and the one-off `pip uninstall DGP`
+- [x] `.pre-commit-config.yaml` install note no longer assumes pip
 - [ ] The `find_spec('PyDeepGP')` always-reinstall quirk in the lecture helper is reported to `mlatcl/gpss` (not fixed here)
 
 ## Related
@@ -38,3 +38,5 @@ Steps 4 and 5 of CIP-0004. `mlatcl/gpss/requirements-smoke.txt` installs PyDeepG
 ### 2026-12-24
 
 Task created.
+
+PyDeepGP README and pre-commit note done on `cip0004-uv-packaging`. The `mlatcl/gpss` items remain (separate repository).

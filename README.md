@@ -13,32 +13,51 @@ Currently implemented models are
 * Variational Auto-encoded Deep GPs (NumPy MLP back-constraint; see CIP-0001)
 * Multi-view / MRD Deep GPs (shared latent layer over observation views; see CIP-0002)
 
+Installation
+------------
+
+The distribution is named `pydeepgp` and the import name is `deepgp`. It has
+not been published to PyPI yet, so install from GitHub:
+
+```bash
+python -m pip install "git+https://github.com/SheffieldML/PyDeepGP.git"
+# or, with uv:
+uv pip install "git+https://github.com/SheffieldML/PyDeepGP.git"
+```
+
+Requires **Python >=3.11.5** (the floor set by GPy 1.15+).
+
+`psi_chunk_size` / `psi_threads` (CIP-0001 Phase 3) need GPy's psicomp
+`chunk_size` change, which is on GPy `main` but not in a GPy release yet. Until
+it is, install GPy from git as well:
+
+```bash
+python -m pip install "git+https://github.com/SheffieldML/GPy.git@main"
+```
+
+Before CIP-0004 the distribution was named `DGP`. If you installed it under
+that name, run `pip uninstall DGP` once so the two do not coexist.
+
 Testing
 -------
 
 GitHub Actions runs the unit tests (with coverage) on pull requests and pushes to `main`.
 The Ubuntu / Python 3.12 job uploads ``coverage.xml`` to [Codecov](https://codecov.io).
 
-Requires **Python >=3.11** when using GPy 1.15+.
-
-To run the suite locally:
+The project uses [uv](https://docs.astral.sh/uv/). `uv sync` installs PyDeepGP
+and the test dependencies into `.venv`, with GPy taken from git `main` as pinned
+in `uv.lock`. To run the suite locally:
 
 ```bash
-python -m pip install -e ".[test]"
-# or, if editable extras are unreliable:
-python -m pip install "numpy>=1.7" "scipy>=0.12" "GPy>=1.15" matplotlib h5py tables "coverage>=7.0"
-# For psi_chunk_size / psi_threads (CIP-0001 Phase 3) until the next GPy release:
-# python -m pip install "git+https://github.com/SheffieldML/GPy.git@main"
-python -m pip install -e . --no-deps
-
-python -m coverage run -m unittest discover -s deepgp/testing -p 'test*.py' -v
-python -m coverage report
+uv sync
+uv run coverage run -m unittest discover -s deepgp/testing -p 'test*.py' -v
+uv run coverage report
 ```
 
-Or with [tox](https://tox.readthedocs.io/):
+To test another Python version, for example 3.12:
 
 ```bash
-tox
+uv run --python 3.12 coverage run -m unittest discover -s deepgp/testing -p 'test*.py'
 ```
 
 Coverage is gated on the maintained serial DeepGP path, including the NumPy
@@ -53,7 +72,7 @@ Commits strip Jupyter outputs and execution counts via
 readable. Install once after cloning::
 
 ```bash
-python -m pip install pre-commit
+uv tool install pre-commit
 pre-commit install
 ```
 
