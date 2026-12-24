@@ -1,3 +1,61 @@
+[project]
+name = "pydeepgp"
+version = "1.0"
+description = "Deep Gaussian processes built on GPy"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Zhenwen Dai" },
+    { name = "Andreas Damianou" },
+    { name = "Javier Gonzalez" },
+]
+keywords = ["deep learning", "gaussian-processes", "deep-gp"]
+requires-python = ">=3.11.5,<4"
+dependencies = [
+    "numpy>=2.4.6",
+    "scipy>=1.17.1",
+    "gpy>=1.15",
+]
+classifiers = [
+    "Natural Language :: English",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+
+[project.urls]
+Repository = "https://github.com/SheffieldML/PyDeepGP"
+
+[dependency-groups]
+dev = [
+    "matplotlib",
+    "h5py",
+    "tables",
+    "coverage>=7.0",
+]
+
+# uv installs the `dev` group by default.
+[tool.uv]
+default-groups = ["dev"]
+
+# CIP-0001 Phase 3 needs GPy's psicomp `chunk_size` (GPy #1299), which is on
+# GPy `main` but not yet in a release. Drop this override and relock once a
+# GPy release includes it. It only affects uv; `pip install pydeepgp` resolves
+# GPy from PyPI.
+[tool.uv.sources]
+gpy = { git = "https://github.com/SheffieldML/GPy.git", branch = "main" }
+
 [build-system]
-requires = ["setuptools>=61", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["deepgp*"]
+
+[tool.setuptools.package-data]
+"deepgp.testing" = ["*.txt", "*.h5", "*.json"]
