@@ -1,18 +1,24 @@
 # Colab notebooks (Matlab-aligned)
 
-These notebooks are the primary form of the Damianou & Lawrence (AISTATS 2013)
-ports. Each one walks through data → fit → plots using the same settings as the
-Matlab demos. Shared helpers: `../_common.py`, `../_matlab_data.py`.
+Self-contained walkthroughs for Damianou & Lawrence (AISTATS 2013). Each notebook
+inlines its helpers and data loaders — no imports from `../_common.py`.
 
-See [../SOURCE.md](../SOURCE.md) and [../README.md](../README.md).
-Matlab: [SheffieldML/deepGP](https://github.com/SheffieldML/deepGP).
+**Install (same style as GPc `mlp_olympic.ipynb`):**
 
-| Notebook | Matlab demo | Locked settings |
-| --- | --- | --- |
-| [01_toy_hierarchy.ipynb](01_toy_hierarchy.ipynb) | `demToyUnsupervised.m` | Q={6,4}, SNR={100,50} |
-| [02_toy_warped_regression.ipynb](02_toy_warped_regression.ipynb) | `demToyRegressionSimple.m` | N=150,D=15,Ntr=25 (`PAPER` → 120/10) |
-| [03_usps_digits.ipynb](03_usps_digits.ipynb) | `demDigitsDemonstration.m` exp. 19 | H=5, Q={15..6}, K=80, per-layer SNR & 1-NN |
-| [04_highfive_mrd.ipynb](04_highfive_mrd.ipynb) | high-five exp. 9 | Q=[12,6], SNR=[100,1000], M=N |
+```python
+%pip install --quiet --upgrade "GPy @ git+https://github.com/SheffieldML/GPy.git@main"
+%pip install --quiet --upgrade "git+https://github.com/SheffieldML/PyDeepGP.git@main"
+```
 
-Each notebook starts with `QUICK = True` for a short smoke run. Set
-`QUICK = False` for the full Matlab schedule (slow, especially USPS).
+No `git clone` of the repos. Mat files are fetched with `urllib` from raw GitHub.
+
+| Notebook | Matlab demo |
+| --- | --- |
+| [01_toy_hierarchy.ipynb](01_toy_hierarchy.ipynb) | `demToyUnsupervised.m` |
+| [02_toy_warped_regression.ipynb](02_toy_warped_regression.ipynb) | `demToyRegressionSimple.m` |
+| [03_usps_digits.ipynb](03_usps_digits.ipynb) | `demDigitsDemonstration.m` exp. 19 |
+| [04_highfive_mrd.ipynb](04_highfive_mrd.ipynb) | high-five exp. 9 |
+
+Start with `QUICK = True`; set `False` for the full Matlab schedule.
+
+CLI mirrors of the same settings: `../toy_hierarchy.py`, etc. (see [../README.md](../README.md)).

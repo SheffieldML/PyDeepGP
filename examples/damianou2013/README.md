@@ -12,8 +12,9 @@ Paper: [Damianou & Lawrence, AISTATS 2013](https://proceedings.mlr.press/v31/dam
 
 ## Notebooks (primary)
 
-Walkthroughs that lock the Matlab demo settings (`QUICK = True` for a smoke
-run; set `False` for the full schedule). Details: [notebooks/README.md](notebooks/README.md).
+Self-contained Colab walkthroughs (helpers inlined; no `_common` imports).
+Install with `%pip` from GitHub `main` for GPy and PyDeepGP — same style as
+GPc `mlp_olympic.ipynb`, no repo clone. Details: [notebooks/README.md](notebooks/README.md).
 
 | Paper | Notebook | Matlab demo |
 | --- | --- | --- |
